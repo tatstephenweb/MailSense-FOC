@@ -1,0 +1,764 @@
+# MailSense – Backend Refactoring and Admin Management Implementation
+## Technical Handover Document for Claude AI
+
+**Project:** MailSense  
+**Purpose:** Technical handover and documentation reference  
+**Date:** 25 November 2026
+
+---
+
+# 1. Introduction
+
+This document summarises the backend authentication improvements, administrator management features, database modifications, route protection, and dashboard interface updates implemented in the MailSense application.
+
+MailSense is an email classification and prioritisation system developed using Python and Flask for the backend, PostgreSQL for database management, and HTML, Tailwind CSS, and JavaScript for the frontend.
+
+The recent development work focused primarily on improving administrator authentication, introducing role-based access control, providing a controlled process for creating new administrator accounts, implementing password recovery, and improving the administrator dashboard layout.
+
+This document is intended to provide technical context for further development and for preparing the relevant implementation documentation in the final-year project report.
+
+# 2. Technologies and Tools
+
+The implementation uses the following technologies:
+
+| Technology | Purpose |
+|---|---|
+| Python | Backend programming language |
+| Flask | Web application framework |
+| PostgreSQL | Relational database |
+| psycopg2 | PostgreSQL database connection and queries |
+| Werkzeug Security | Password hashing and password verification |
+| HTML | Frontend structure |
+| Tailwind CSS | Frontend styling and responsive layout |
+| JavaScript | Client-side interactions |
+| Fetch API | Asynchronous communication with Flask endpoints |
+| Jinja2 | Dynamic HTML rendering and session-based conditions |
+
+The application uses a database connection function located in `db_handler.py`:
+
+```python
+def get_connection():
+    try:
+        return psycopg2.connect(os.environ["DATABASE_URL"])
+    except Exception as e:
+        print(f"Error: {e}")
+        return None
+```
+
+The database connection is obtained from the `DATABASE_URL` environment variable.
+
+# 3. Administrator Authentication and Role Management
+
+## 3.1 Administrator Database Table
+
+An `admins` table was created to store administrator account information.
+
+The table structure is:
+
+```sql
+CREATE TABLE IF NOT EXISTS admins (
+    id SERIAL PRIMARY KEY,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+The table contains the following fields:
+
+| Field | Description |
+|---|---|
+| id | Unique identifier for each administrator |
+| username | Administrator's username |
+| password_hash | Securely hashed administrator password |
+| role | Administrator's access level |
+| created_at | Date and time the account was created |
+
+Passwords are not stored as plain text. Werkzeug's `generate_password_hash()` function is used to hash passwords, while `check_password_hash()` verifies passwords during login.
+
+## 3.2 Administrator Roles
+
+Two administrator roles are currently implemented:
+
+- `admin`: Standard administrator.
+- `super_admin`: Administrator with additional privileges.
+
+The super administrator has access to administrator management functionality, including viewing existing administrators and generating invitation codes.
+
+Standard administrators can access the normal administration features but cannot access the super-admin-only management section.
+
+## 3.3 Administrator Login
+
+The administrator login route is:
+
+```python
+@app.route("/admin/login", methods=["GET", "POST"])
+```
+
+The login process follows these steps:
+
+1. The administrator provides a username and password.
+2. Flask retrieves the administrator record from the `admins` table.
+3. The application verifies the supplied password against the stored password hash.
+4. If authentication succeeds, the application creates the relevant session variables.
+5. The administrator is redirected to the dashboard.
+
+The following session variables are established after successful authentication:
+
+```python
+session["is_admin"] = True
+session["admin_username"] = admin[0]
+session["role"] = admin[2]
+```
+
+These session values are subsequently used to identify the authenticated administrator and determine their permissions.
+
+## 3.4 Role-Based Access Control
+
+Role-based access control was introduced to distinguish between standard administrators and super administrators.
+
+For example, the dashboard uses the following Jinja2 condition:
+
+```jinja2
+{% if session.get('role') == 'super_admin' %}
+```
+
+This ensures that the Admin Management section is only rendered for super administrators.
+
+The JavaScript frontend also receives the administrator's role from Flask:
+
+```javascript
+const userRole = {{ session.get('role', '') | tojson }};
+```
+
+This value is used to control which dashboard sections can be opened through the navigation system.
+
+An important implementation detail was correcting a role mismatch between the database and application. The database initially contained `superadmin`, while the application expected `super_admin`. The database record was corrected to use the expected value.
+
+# 4. Securing Administrator Routes
+
+Authentication and authorization checks were introduced for administrator-related API endpoints.
+
+The implementation distinguishes between two conditions:
+
+**Authentication:** Determines whether a user is logged in as an administrator.
+
+**Authorization:** Determines whether the authenticated administrator has permission to perform a particular operation.
+
+For example, the administrator listing endpoint is:
+
+```python
+@app.route("/admin/api/admins")
+```
+
+It performs two checks:
+
+```python
+if not session.get("is_admin"):
+    return jsonify({"error": "Unauthorized"}), 401
+
+if session.get("role") != "super_admin":
+    return jsonify({"error": "Forbidden"}), 403
+```
+
+The first check prevents unauthenticated users from accessing the endpoint.
+
+The second check prevents standard administrators from accessing functionality reserved for super administrators.
+
+The endpoint retrieves administrator information from the database without returning password hashes.
+
+The selected fields are:
+
+```sql
+SELECT id, username, role, created_at
+FROM admins
+ORDER BY created_at DESC
+```
+
+The returned data is converted into JSON for the dashboard to display asynchronously.
+
+# 5. Administrator Invitation System
+
+## 5.1 Purpose
+
+A controlled administrator registration mechanism was introduced.
+
+Rather than allowing anyone to register as an administrator, the system requires an invitation code generated by an authenticated super administrator.
+
+The super administrator can generate an invitation code from the Admin Management section of the dashboard.
+
+The invitation code can then be shared with people who are authorised to create administrator accounts.
+
+## 5.2 Invitation Code Database Table
+
+A new table named `admin_invitation_codes` was created.
+
+Its structure is:
+
+```sql
+CREATE TABLE IF NOT EXISTS admin_invitation_codes (
+    id SERIAL PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL,
+    is_active BOOLEAN DEFAULT TRUE
+);
+```
+
+The fields are:
+
+| Field | Description |
+|---|---|
+| id | Unique identifier for the invitation record |
+| code_hash | Hashed invitation code |
+| created_at | Date and time the code was generated |
+| expires_at | Expiration date and time |
+| is_active | Indicates whether the invitation code is active |
+
+The actual invitation code is not stored in plain text. Only its hash is stored in the database.
+
+## 5.3 Invitation Code Generation
+
+A Python function named `generate_admin_invitation_code()` was implemented.
+
+The function uses Python's `secrets` module to generate a random code.
+
+The generated code follows this format:
+
+```text
+ADM-XXXXXXXX
+```
+
+The implementation is:
+
+```python
+def generate_admin_invitation_code():
+
+    code = "ADM-" + secrets.token_hex(4).upper()
+
+    code_hash = generate_password_hash(code)
+
+    conn = db_handler.get_connection()
+
+    if not conn:
+        return None
+
+    try:
+        cur = conn.cursor()
+
+        cur.execute("""
+            UPDATE admin_invitation_codes
+            SET is_active = FALSE
+            WHERE is_active = TRUE
+        """)
+
+        expires_at = datetime.now() + timedelta(minutes=30)
+
+        cur.execute("""
+            INSERT INTO admin_invitation_codes
+            (code_hash, expires_at, is_active)
+            VALUES (%s, %s, TRUE)
+        """, (code_hash, expires_at))
+
+        conn.commit()
+
+        return code
+
+    except Exception as e:
+        conn.rollback()
+        print(f"Invitation code generation error: {e}")
+        return None
+
+    finally:
+        conn.close()
+```
+
+The implemented invitation policy is:
+
+- Each invitation code expires after 30 minutes.
+- The same active invitation code can be used by multiple people.
+- Generating a new code deactivates the previous active code.
+- Only the latest active invitation code is valid.
+- The code is hashed before it is stored in the database.
+
+This was an intentional design decision. The system uses one reusable active invitation code rather than generating a separate invitation for every administrator.
+
+## 5.4 Invitation Generation API
+
+The following endpoint was implemented:
+
+```python
+@app.route("/admin/api/generate-invitation", methods=["POST"])
+```
+
+It checks whether the requester is authenticated and whether their role is `super_admin`.
+
+If both conditions are satisfied, it generates an invitation code and returns a JSON response containing:
+
+- Success status.
+- The generated invitation code.
+- Its validity period in minutes.
+
+Example response:
+
+```json
+{
+    "success": true,
+    "code": "ADM-XXXXXXXX",
+    "expires_in": 30
+}
+```
+
+The generated code is returned to the browser only when it is first generated. The database stores its hash.
+
+## 5.5 Dashboard Integration
+
+The Admin Management section was updated to include an invitation generator.
+
+The interface contains:
+
+- A Generate Invitation Code button.
+- A display area for the generated code.
+- A Copy Code button.
+- An expiration message.
+- An error message area.
+- A success message after copying.
+
+JavaScript's Fetch API communicates with the Flask endpoint.
+
+The operation is asynchronous, meaning the invitation code is generated and displayed without refreshing the dashboard.
+
+# 6. Administrator Self-Registration
+
+## 6.1 Registration Page
+
+A new template was created:
+
+```text
+templates/admin_register.html
+```
+
+It follows the existing MailSense administrator login page design and uses:
+
+- HTML.
+- Tailwind CSS.
+- Satoshi font.
+- Jinja2 template rendering.
+
+The registration form contains four fields:
+
+1. Invitation code.
+2. Username.
+3. Password.
+4. Confirm password.
+
+A link to the registration page was added to the administrator login page using Flask's URL generation:
+
+```html
+<a href="{{ url_for('admin_register') }}">
+    Create Admin Account
+</a>
+```
+
+## 6.2 Registration Route
+
+The following Flask route was implemented:
+
+```python
+@app.route("/admin/register", methods=["GET", "POST"])
+```
+
+The registration process performs these operations:
+
+1. Retrieves the invitation code, username, password, and password confirmation.
+2. Checks that all fields have been supplied.
+3. Checks that the username contains at least three characters.
+4. Checks that the password contains at least eight characters.
+5. Confirms that both password fields match.
+6. Connects to PostgreSQL.
+7. Retrieves the latest active invitation code that has not expired.
+8. Verifies the supplied invitation code against the stored hash.
+9. Checks whether the username already exists.
+10. Hashes the new administrator's password.
+11. Inserts the new administrator into the `admins` table.
+
+New administrator accounts are automatically assigned the standard role:
+
+```python
+"admin"
+```
+
+Therefore, creating an account through the public registration page does not automatically grant super administrator privileges.
+
+The registration system allows multiple people to register using the same active invitation code until it expires or is replaced by a newly generated code.
+
+# 7. Administrator Password Recovery
+
+## 7.1 Purpose
+
+A password recovery feature was introduced to allow administrators to change forgotten passwords without requesting assistance from another administrator.
+
+The chosen implementation reuses the same active invitation code used for administrator registration.
+
+A separate administrator password recovery table or individual recovery code system was not implemented.
+
+## 7.2 Password Recovery Page
+
+A new template was created:
+
+```text
+templates/admin_forgot_password.html
+```
+
+The page contains:
+
+- Invitation code.
+- Administrator username.
+- New password.
+- Confirm new password.
+- Password reset button.
+- Link back to the login page.
+
+The login page's previous Change Password link was replaced with a working Forgot Password link:
+
+```html
+<a href="{{ url_for('admin_forgot_password') }}">
+    Forgot Password?
+</a>
+```
+
+## 7.3 Password Recovery Route
+
+The following route was implemented:
+
+```python
+@app.route("/admin/forgot-password", methods=["GET", "POST"])
+```
+
+The process works as follows:
+
+1. The administrator supplies the active invitation code.
+2. The administrator provides their username.
+3. The administrator enters a new password and confirms it.
+4. The application checks that all fields are completed.
+5. It verifies the password length and confirms that both passwords match.
+6. It retrieves the active, unexpired invitation code from the database.
+7. It verifies the supplied code against the stored hash.
+8. It searches for the administrator using a case-insensitive username comparison.
+9. If the administrator exists and the invitation code is valid, the application hashes the new password.
+10. The existing password hash is replaced in the database.
+11. A success message is displayed, allowing the administrator to log in using the new password.
+
+The password update uses:
+
+```sql
+UPDATE admins
+SET password_hash = %s
+WHERE id = %s
+```
+
+The password is hashed using Werkzeug before it is stored.
+
+**Important design decision:** The same shared invitation code is used for both administrator registration and password recovery. This was deliberately chosen to keep the implementation simple for the current application.
+
+**Security consideration for future improvement:** Anyone who possesses the active invitation code and knows an administrator's username can potentially reset that administrator's password. The implementation should therefore be reviewed before production deployment. A separate identity-verification or individual recovery mechanism would provide stronger protection.
+
+# 8. Administrator Dashboard Improvements
+
+The administrator dashboard was updated to support the new management functionality.
+
+The dashboard includes the following sections:
+
+| Section | Functionality |
+|---|---|
+| Overview | Displays student, email, complaint, and pending-reply statistics |
+| Students | Displays registered students and their departments and email counts |
+| Complaints | Displays student complaints and allows administrators to reply |
+| Admins | Displays administrator records and provides invitation code generation |
+
+The Admins section is conditionally rendered for super administrators only.
+
+## 8.1 Administrator Listing
+
+The dashboard retrieves administrator records through:
+
+```text
+/admin/api/admins
+```
+
+The data is loaded asynchronously using JavaScript.
+
+The table displays:
+
+- Administrator ID.
+- Username.
+- Role.
+- Date created.
+
+Password hashes are not exposed to the frontend.
+
+## 8.2 Asynchronous Interactions
+
+The dashboard uses JavaScript's Fetch API to communicate with backend routes.
+
+This approach allows data to be loaded without reloading the entire dashboard.
+
+Examples include:
+
+- Loading administrator records.
+- Generating invitation codes.
+- Loading student records.
+- Loading complaints.
+- Submitting complaint replies.
+
+## 8.3 Navigation and Section Access
+
+The dashboard uses a JavaScript function named:
+
+```javascript
+showSection(name)
+```
+
+This function controls which dashboard section is visible.
+
+The sections available to a standard administrator are:
+
+```javascript
+["overview", "users", "complaints"]
+```
+
+For a super administrator, the Admins section is added:
+
+```javascript
+if (userRole === "super_admin") {
+    sections.push("admins");
+}
+```
+
+The function also prevents JavaScript navigation to sections that are not included in the administrator's permitted section list.
+
+This frontend restriction complements the backend authorization checks. The backend remains responsible for enforcing actual access permissions.
+
+# 9. Dashboard Sidebar and Scrolling Improvements
+
+The dashboard layout was modified to keep the navigation sidebar stationary while the main content scrolls independently.
+
+Previously, the body used a standard flex layout:
+
+```html
+<body class="bg-white text-gray-700 min-h-screen flex flex-col md:flex-row">
+```
+
+The sidebar was also positioned as a normal flex child, meaning it could move when the page scrolled.
+
+The layout was changed to use fixed positioning on desktop.
+
+## 9.1 Updated Body
+
+```html
+<body class="bg-white text-gray-700 min-h-screen md:overflow-hidden">
+```
+
+## 9.2 Updated Sidebar
+
+```html
+<aside class="bg-[#111827] text-gray-300
+              md:fixed md:top-0 md:left-0
+              md:w-48 md:h-screen
+              flex flex-col p-3 shrink-0
+              md:overflow-y-auto z-40">
+```
+
+The important classes are:
+
+- `md:fixed`: fixes the sidebar to the viewport on medium and larger screens.
+- `md:top-0`: positions it at the top.
+- `md:left-0`: positions it at the left.
+- `md:w-48`: gives it a width of 12rem.
+- `md:h-screen`: makes it occupy the viewport height.
+- `md:overflow-y-auto`: allows internal scrolling if the navigation content exceeds the available height.
+
+## 9.3 Updated Main Content
+
+```html
+<main class="min-w-0 md:ml-48 md:h-screen
+             md:overflow-y-auto
+             p-4 md:p-8 overflow-x-auto">
+```
+
+The `md:ml-48` class creates space for the fixed sidebar, preventing the main content from appearing underneath it.
+
+The `md:overflow-y-auto` class allows the dashboard content to scroll independently.
+
+The responsive layout for smaller screens is preserved.
+
+# 10. Summary of Database Changes
+
+The following administrator-related tables are currently part of the implemented work.
+
+## 10.1 admins
+
+Stores administrator account details.
+
+```sql
+CREATE TABLE IF NOT EXISTS admins (
+    id SERIAL PRIMARY KEY,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## 10.2 admin_invitation_codes
+
+Stores hashed administrator invitation codes and their validity information.
+
+```sql
+CREATE TABLE IF NOT EXISTS admin_invitation_codes (
+    id SERIAL PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL,
+    is_active BOOLEAN DEFAULT TRUE
+);
+```
+
+## 10.3 Database Operations
+
+The `admins` table is used for:
+
+- Administrator login.
+- Administrator registration.
+- Password recovery.
+- Administrator listing.
+- Role verification.
+
+The `admin_invitation_codes` table is used for:
+
+- Storing invitation code hashes.
+- Tracking invitation creation dates.
+- Tracking expiration dates.
+- Activating and deactivating invitation codes.
+- Verifying invitation codes during registration and password recovery.
+
+The application uses parameterised SQL queries with psycopg2 for database operations.
+
+# 11. Summary of Implemented Routes
+
+The following routes are associated with the recent administrator management work.
+
+| Route | Method | Purpose |
+|---|---|---|
+| `/admin/login` | GET, POST | Administrator authentication |
+| `/admin/register` | GET, POST | Administrator account creation |
+| `/admin/forgot-password` | GET, POST | Administrator password recovery |
+| `/admin/api/admins` | GET | Retrieve administrator records |
+| `/admin/api/generate-invitation` | POST | Generate a new invitation code |
+
+The dashboard also uses existing administrative endpoints, including:
+
+| Route | Purpose |
+|---|---|
+| `/admin/api/stats` | Retrieve dashboard statistics |
+| `/admin/api/departments` | Retrieve departments |
+| `/admin/api/users` | Retrieve student records |
+| `/admin/api/complaints` | Retrieve complaints |
+| `/admin/api/complaints/<id>/reply` | Submit or update complaint replies |
+| `/admin/logout` | Log out an administrator |
+
+The latter endpoints are existing dashboard functionality and are included for context; this document does not claim they were all newly created during the recent refactoring.
+
+# 12. Security Measures Implemented
+
+The recent work introduced or reinforced the following security practices:
+
+1. Passwords are hashed before being stored.
+2. Password verification uses Werkzeug's password verification functionality.
+3. Invitation codes are hashed before database storage.
+4. Invitation codes have a defined expiration period.
+5. Generating a new invitation code invalidates the previous active code.
+6. Administrator registration requires a valid invitation code.
+7. New administrator accounts receive the standard `admin` role by default.
+8. Super administrator operations require authentication and role verification.
+9. Administrator listing does not return password hashes.
+10. Database queries use parameterised SQL statements.
+11. The frontend uses role-based visibility, while backend routes enforce authorization.
+12. The dashboard redirects users to the login page when API requests return HTTP 401.
+
+# 13. Important Implementation Decisions
+
+The following decisions were made during development:
+
+**Decision 1: Separate administrator accounts**
+
+Administrator accounts are stored in an `admins` table, separate from student accounts.
+
+**Decision 2: Two administrator roles**
+
+The system distinguishes between `admin` and `super_admin`.
+
+**Decision 3: Invitation-based registration**
+
+Administrator accounts cannot be created through the registration page without a valid invitation code.
+
+**Decision 4: One active invitation code**
+
+Only the latest generated invitation code remains valid.
+
+**Decision 5: Reusable invitation code**
+
+The active invitation code can be reused by multiple people until it expires or is replaced.
+
+**Decision 6: Shared code for password recovery**
+
+The same active invitation code is accepted for password recovery. This was selected for simplicity in the current implementation.
+
+**Decision 7: Asynchronous dashboard operations**
+
+Fetch API is used to perform operations such as invitation generation and administrator listing without a full-page refresh.
+
+**Decision 8: Independent dashboard scrolling**
+
+The sidebar remains fixed on desktop while the main dashboard content scrolls independently.
+
+# 14. Areas Requiring Further Review
+
+The following items should be checked against the actual source code before finalising the project report or deploying the application.
+
+1. Confirm that all administrator routes have the appropriate authentication and authorization checks.
+2. Review session configuration, including secure cookie settings and session expiration.
+3. Consider CSRF protection for state-changing operations, including invitation generation, registration, password recovery, and complaint replies.
+4. Consider rate limiting for login, registration, and password recovery attempts.
+5. Review username uniqueness at the database level. The current registration code checks for existing usernames, but the supplied table definition does not establish a UNIQUE constraint.
+6. Review the invitation-code expiration implementation and database/application timezone handling.
+7. Consider a stronger individual password recovery mechanism for future production use.
+8. Confirm that all error paths close database cursors and connections correctly.
+9. Confirm that super administrator privileges cannot be assigned through the public registration process.
+10. Verify that the fixed sidebar behaves correctly on desktop and mobile screen sizes.
+
+These are review items, not claims that the features have already been implemented.
+
+# 15. Instructions for Claude AI
+
+Use this document as a technical handover reference for the MailSense project.
+
+I need you to help me turn the implemented work into detailed, academically appropriate documentation for my final-year project report.
+
+Please follow these instructions:
+
+1. Analyse the implementation described in this document.
+2. Do not assume that every item in the document represents a completely new feature. Some changes are improvements to existing functionality.
+3. Distinguish between existing functionality, newly implemented functionality, and proposed future improvements.
+4. Help me identify the appropriate software engineering concepts involved, including authentication, authorization, role-based access control, password hashing, invitation-based registration, session management, database operations, and asynchronous communication.
+5. Explain the implementation in a way that is suitable for a university final-year software engineering project report.
+6. Recommend the appropriate report sections and subsections for documenting this work.
+7. Where appropriate, suggest database descriptions, workflow explanations, pseudocode, flowcharts, and implementation diagrams.
+8. Do not invent database tables, functions, routes, or features that are not described here or verified in the actual source code.
+9. If you need more information, ask me to provide the relevant Python, HTML, JavaScript, or SQL source files.
+10. Preserve the actual architecture and implementation decisions of MailSense rather than suggesting a completely different system.
+
+**Important:** The actual source code is the final authority. Where this document and the source code differ, identify the discrepancy and ask for clarification rather than silently assuming one is correct.
+
+The ultimate objective is to produce accurate technical documentation of the MailSense implementation for inclusion in my final-year project report.
