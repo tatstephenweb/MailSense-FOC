@@ -1,0 +1,705 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MailSense Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,600,700,900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Satoshi', system-ui, sans-serif; }
+    .nav-active { background: #1e293b; color: #fff; }
+  </style>
+</head>
+
+<body class="bg-white text-gray-700 min-h-screen md:overflow-hidden">
+  <!-- SIDEBAR -->
+  <aside class="bg-[#111827] text-gray-300
+                md:fixed md:top-0 md:left-0
+                md:w-48 md:h-screen
+                flex flex-col p-3 shrink-0
+                md:overflow-y-auto z-40">
+    <div class="flex items-center gap-1 px-2 py-3 mb-3">
+      <img class="w-12" src="{{ url_for('static', filename='logo-mark-transparent.png') }}" alt="Logo">
+      <span class="text-white text-xl md:text-base font-bold">MailSense-FOC</span>
+    </div>
+
+    <nav class="flex md:flex-col gap-1">
+
+      <button onclick="showSection('overview')" id="nav-overview"
+        class="flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-800 hover:text-white">
+        <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        Overview
+      </button>
+
+      <p class="hidden md:block text-xs font-semibold text-gray-400 tracking-wide mt-5 mb-1 px-3">MANAGE</p>
+
+      <button onclick="showSection('users')" id="nav-users"
+        class="flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-800 hover:text-white">
+        <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="8" r="4"/>
+          <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>
+        </svg>
+        Students
+      </button>
+
+      <button onclick="showSection('complaints')" id="nav-complaints"
+        class="flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-800 hover:text-white">
+
+        <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+
+        Complaints
+        <span id="pending-badge" class="hidden md:ml-auto ml-1 text-xs bg-red-500 text-white rounded-full px-1.5 py-0.5"></span>
+      </button>
+
+      <!-- ADMINS: SUPER ADMIN ONLY -->
+      {% if session.get('role') == 'super_admin' %}
+      <button onclick="showSection('admins')" id="nav-admins"
+        class="flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-800 hover:text-white">
+
+        <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="9" cy="8" r="4"/>
+          <path d="M2 21c0-4 3-7 7-7"/>
+          <path d="M16 11a3 3 0 1 0 0-6"/>
+          <path d="M16 14c3 0 6 2 6 6"/>
+        </svg>
+
+        Admins
+      </button>
+      {% endif %}
+
+    </nav>
+
+    <div class="hidden md:flex items-center gap-2 mt-auto px-2 pt-4 text-sm text-white">
+      <div class="w-8 h-8 rounded-full bg-slate-600 flex items-center justify-center font-bold">A</div>
+      <span>{{ session.get('admin_username', 'Admin') }}</span>
+    </div>
+
+    <a href="/admin/logout"
+      class="mt-3 flex items-center justify-center gap-2 text-sm font-medium rounded-lg px-3 py-2 bg-red-950 text-red-400 hover:bg-red-900">
+
+      <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+        <path d="M16 17l5-5-5-5"/>
+        <path d="M21 12H9"/>
+      </svg>
+
+      Logout
+    </a>
+  </aside>
+
+
+  <!-- MAIN CONTENT -->
+  <main class="min-w-0 md:ml-48 md:h-screen
+             md:overflow-y-auto
+             p-4 md:p-8 overflow-x-auto">
+
+    <!-- OVERVIEW -->
+    <section id="section-overview">
+      <p class="text-sm text-gray-400 font-medium">Admin</p>
+      <h2 class="text-xl font-semibold text-gray-900 mb-5">Overview</h2>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+
+        <div class="border border-gray-200 rounded-xl p-5">
+          <p class="text-sm text-gray-500">Students</p>
+          <p id="stat-users" class="text-3xl font-bold text-gray-900 mt-1">-</p>
+        </div>
+
+        <div class="border border-gray-200 rounded-xl p-5">
+          <p class="text-sm text-gray-500">Emails processed</p>
+          <p id="stat-emails" class="text-3xl font-bold text-gray-900 mt-1">-</p>
+        </div>
+
+        <div class="border border-gray-200 rounded-xl p-5">
+          <p class="text-sm text-gray-500">Complaints</p>
+          <p id="stat-complaints" class="text-3xl font-bold text-gray-900 mt-1">-</p>
+        </div>
+
+        <div class="border border-gray-200 rounded-xl p-5">
+          <p class="text-sm text-gray-500">Pending replies</p>
+          <p id="stat-pending" class="text-3xl font-bold text-yellow-600 mt-1">-</p>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- STUDENTS -->
+    <section id="section-users" class="hidden">
+
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <p class="text-sm text-gray-400 font-medium">Admin</p>
+          <h2 class="text-xl font-semibold text-gray-900">Students</h2>
+        </div>
+
+        <select id="department-filter" onchange="loadUsers()"
+          class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="">All departments</option>
+        </select>
+      </div>
+
+      <div class="border border-gray-200 rounded-xl overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-gray-500 text-left bg-gray-50 border-b border-gray-200">
+            <tr>
+              <th class="p-3 font-medium">Student</th>
+              <th class="p-3 font-medium">Department</th>
+              <th class="p-3 font-medium">Emails</th>
+              <th class="p-3 font-medium">Joined</th>
+            </tr>
+          </thead>
+          <tbody id="users-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+
+    <!-- COMPLAINTS -->
+    <section id="section-complaints" class="hidden">
+
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <p class="text-sm text-gray-400 font-medium">Admin</p>
+          <h2 class="text-xl font-semibold text-gray-900">Complaints</h2>
+        </div>
+
+        <select id="status-filter" onchange="loadComplaints()"
+          class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="replied">Replied</option>
+        </select>
+      </div>
+
+      <div class="border border-gray-200 rounded-xl overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-gray-500 text-left bg-gray-50 border-b border-gray-200">
+            <tr>
+              <th class="p-3 font-medium">Student</th>
+              <th class="p-3 font-medium">Complaint</th>
+              <th class="p-3 font-medium">Date</th>
+              <th class="p-3 font-medium">Status</th>
+              <th class="p-3"></th>
+            </tr>
+          </thead>
+          <tbody id="complaints-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+
+    <!-- ADMINS: SUPER ADMIN ONLY -->
+    
+<!-- ADMINS: SUPER ADMIN ONLY -->
+{% if session.get('role') == 'super_admin' %}
+<section id="section-admins" class="hidden">
+
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+    <div>
+      <p class="text-sm text-gray-400 font-medium">Super Admin</p>
+      <h2 class="text-xl font-semibold text-gray-900">Admin Management</h2>
+      <p class="text-sm text-gray-500 mt-1">
+        View and manage system administrators.
+      </p>
+    </div>
+  </div>
+
+  <!-- INVITATION CODE GENERATOR -->
+  <div class="bg-white border border-gray-200 rounded-xl p-5 mb-5">
+
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h3 class="text-base font-semibold text-gray-900">
+          Admin Invitation
+        </h3>
+        <p class="text-sm text-gray-500 mt-1">
+          Generate a code to invite new administrators.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        id="generate-invitation-btn"
+        class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        Generate Invitation Code
+      </button>
+    </div>
+
+    <!-- GENERATED CODE DISPLAY -->
+    <div id="invitation-result"
+         class="hidden mt-5 border border-blue-200 bg-blue-50 rounded-lg p-4">
+
+      <p class="text-xs font-medium text-blue-700 mb-2">
+        YOUR INVITATION CODE
+      </p>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+
+        <p id="invitation-code"
+           class="text-xl font-bold tracking-wider text-gray-900">
+        </p>
+
+        <button
+          type="button"
+          id="copy-invitation-btn"
+          class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-lg transition"
+        >
+          Copy Code
+        </button>
+
+      </div>
+
+      <p id="invitation-expiry"
+         class="text-sm text-blue-700 mt-3">
+        Expires in 30 minutes.
+      </p>
+
+      <p class="text-xs text-gray-500 mt-2">
+        Anyone with this code can register as an administrator
+        before it expires. Generating another code will invalidate this one.
+      </p>
+
+    </div>
+
+    <!-- ERROR MESSAGE -->
+    <p id="invitation-error"
+       class="hidden text-sm text-red-600 mt-3">
+    </p>
+
+    <!-- SUCCESS MESSAGE -->
+    <p id="invitation-copy-success"
+       class="hidden text-sm text-green-600 mt-3">
+      Invitation code copied successfully.
+    </p>
+
+  </div>
+
+  <!-- ADMINS TABLE -->
+  <div class="border border-gray-200 rounded-xl overflow-x-auto">
+    <table class="w-full text-sm">
+
+      <thead class="text-gray-500 text-left bg-gray-50 border-b border-gray-200">
+        <tr>
+          <th class="p-3 font-medium">ID</th>
+          <th class="p-3 font-medium">Username</th>
+          <th class="p-3 font-medium">Role</th>
+          <th class="p-3 font-medium">Date Created</th>
+        </tr>
+      </thead>
+
+      <tbody id="admins-body">
+        <tr>
+          <td colspan="4" class="p-6 text-center text-gray-400">
+            Click Admins to load administrators.
+          </td>
+        </tr>
+      </tbody>
+
+    </table>
+  </div>
+
+</section>
+{% endif %}
+
+
+  </main>
+
+
+  <!-- REPLY MODAL -->
+  <div id="reply-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+
+    <div class="bg-white rounded-xl p-6 w-full max-w-lg shadow-xl">
+
+      <h3 class="text-lg font-semibold text-gray-900 mb-1">Reply to complaint</h3>
+
+      <p id="modal-student" class="text-sm text-gray-500 mb-3"></p>
+      <p id="modal-message" class="bg-gray-100 rounded-lg p-3 text-sm mb-4"></p>
+
+      <textarea id="reply-text" rows="4" placeholder="Type your reply..."
+        class="w-full border border-gray-300 rounded-lg p-3 text-sm focus:outline-none focus:border-slate-700"></textarea>
+
+      <p id="modal-error" class="text-red-500 text-sm mt-1 hidden"></p>
+
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-lg text-sm hover:bg-gray-100">Cancel</button>
+        <button onclick="sendReply()" class="px-4 py-2 rounded-lg text-sm bg-[#111827] hover:bg-slate-700 text-white">Send reply</button>
+      </div>
+
+    </div>
+  </div>
+
+
+<script>
+
+  // Current admin role supplied by Flask
+  const userRole = {{session.get('role', '') | tojson }};
+
+  // Handle expired sessions
+  const originalFetch = window.fetch;
+
+  window.fetch = async (...args) => {
+    const res = await originalFetch(...args);
+
+    if (res.status === 401) {
+      window.location.href = "/admin/login";
+    }
+
+    return res;
+  };
+
+
+  let allComplaints = [];
+  let currentComplaintId = null;
+
+  function esc(text) {
+    const div = document.createElement("div");
+    div.textContent = text || "";
+    return div.innerHTML;
+  }
+
+  function fmtDate(d) {
+    return d ? d.replace("T", " ").slice(0, 16) : "";
+  }
+
+  const colors = ["bg-emerald-500", "bg-blue-500", "bg-pink-400", "bg-orange-600", "bg-teal-500"];
+
+  function avatar(name) {
+    return `<div class="w-9 h-9 rounded-full ${colors[name.length % colors.length]} flex items-center justify-center font-semibold text-white">${esc(name[0].toUpperCase())}</div>`;
+  }
+
+
+  // ---------- NAVIGATION ----------
+  function showSection(name) {
+
+    const sections = ["overview", "users", "complaints"];
+
+    if (userRole === "super_admin") {
+      sections.push("admins");
+    }
+
+    // Prevent unauthorized section access through JavaScript
+    if (!sections.includes(name)) return;
+
+    sections.forEach(s => {
+      document.getElementById("section-" + s).classList.toggle("hidden", s !== name);
+      document.getElementById("nav-" + s).classList.toggle("nav-active", s === name);
+    });
+
+    if (name === "overview") loadStats();
+    if (name === "users") loadUsers();
+    if (name === "complaints") loadComplaints();
+
+    // Fetch admins only when a super admin opens the section
+    if (name === "admins" && userRole === "super_admin") {
+      loadAdmins();
+    }
+  }
+
+
+  // ---------- OVERVIEW ----------
+  async function loadStats() {
+    const s = await (await fetch("/admin/api/stats")).json();
+
+    document.getElementById("stat-users").textContent = s.users;
+    document.getElementById("stat-emails").textContent = s.emails;
+    document.getElementById("stat-complaints").textContent = s.complaints;
+    document.getElementById("stat-pending").textContent = s.pending;
+
+    const badge = document.getElementById("pending-badge");
+    badge.textContent = s.pending;
+    badge.classList.toggle("hidden", s.pending === 0);
+  }
+
+
+  // ---------- STUDENTS ----------
+  async function loadDepartments() {
+    const res = await fetch("/admin/api/departments");
+
+    if (!res.ok) return;
+
+    const depts = await res.json();
+    const select = document.getElementById("department-filter");
+
+    depts.forEach(d => {
+      const id = Array.isArray(d) ? d[0] : d.id;
+      const name = Array.isArray(d) ? d[1] : d.name;
+
+      select.innerHTML += `<option value="${id}">${esc(name)}</option>`;
+    });
+  }
+
+
+  async function loadUsers() {
+    const dept = document.getElementById("department-filter").value;
+
+    const res = await fetch("/admin/api/users?department_id=" + encodeURIComponent(dept));
+
+    const body = document.getElementById("users-body");
+
+    if (!res.ok) {
+      body.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-red-500">Could not load the students (error ${res.status}). Check the server log.</td></tr>`;
+      return;
+    }
+
+    const users = await res.json();
+
+    if (users.length === 0) {
+      body.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-400">No students found</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = users.map(u => `
+      <tr class="border-b border-gray-100 hover:bg-gray-50">
+        <td class="p-3">
+          <div class="flex items-center gap-3">
+            ${avatar(u.name)}
+            <div>
+              <p class="font-medium text-gray-900">${esc(u.name)}</p>
+              <p class="text-xs text-gray-400">${esc(u.email)}</p>
+            </div>
+          </div>
+        </td>
+        <td class="p-3">${esc(u.department) || "-"}</td>
+        <td class="p-3">${u.email_count}</td>
+        <td class="p-3 text-gray-500">${fmtDate(u.created_at)}</td>
+      </tr>
+    `).join("");
+  }
+
+
+  // ---------- COMPLAINTS ----------
+  async function loadComplaints() {
+    const status = document.getElementById("status-filter").value;
+
+    allComplaints = await (await fetch("/admin/api/complaints?status=" + status)).json();
+
+    const body = document.getElementById("complaints-body");
+
+    if (allComplaints.length === 0) {
+      body.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-gray-400">No complaints</td></tr>`;
+      return;
+    }
+
+    body.innerHTML = allComplaints.map(c => `
+      <tr class="border-b border-gray-100 hover:bg-gray-50">
+        <td class="p-3">
+          <p class="font-medium text-gray-900">${esc(c.name)}</p>
+          <p class="text-xs text-gray-400">${esc(c.department) || ""}</p>
+        </td>
+
+        <td class="p-3 max-w-xs">
+          ${esc(c.message)}
+          ${c.reply ? `<p class="mt-2 text-xs text-emerald-600">Your reply: ${esc(c.reply)}</p>` : ""}
+        </td>
+
+        <td class="p-3 text-gray-500 whitespace-nowrap">${fmtDate(c.created_at)}</td>
+
+        <td class="p-3">
+          ${c.reply
+            ? '<span class="text-xs bg-green-100 text-green-600 px-2.5 py-1 rounded-full font-medium">Replied</span>'
+            : '<span class="text-xs bg-yellow-100 text-yellow-700 px-2.5 py-1 rounded-full font-medium">Pending</span>'}
+        </td>
+
+        <td class="p-3">
+          <button onclick="openModal(${c.id})" class="px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-700 text-white text-xs">
+            ${c.reply ? "Edit reply" : "Reply"}
+          </button>
+        </td>
+      </tr>
+    `).join("");
+
+    loadStats();
+  }
+
+
+  // ---------- ADMIN MANAGEMENT ----------
+  async function loadAdmins() {
+
+    if (userRole !== "super_admin") return;
+
+    const body = document.getElementById("admins-body");
+
+    const res = await fetch("/admin/api/admins");
+
+    if (!res.ok) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="4" class="p-6 text-center text-red-500">
+            Could not load administrators (error ${res.status}).
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const admins = await res.json();
+
+    if (admins.length === 0) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="4" class="p-6 text-center text-gray-400">
+            No administrators found.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    body.innerHTML = admins.map(admin => `
+      <tr class="border-b border-gray-100 hover:bg-gray-50">
+        <td class="p-3">${admin.id}</td>
+        <td class="p-3 font-medium text-gray-900">${esc(admin.username)}</td>
+        <td class="p-3">
+          <span class="px-2.5 py-1 rounded-full text-xs bg-blue-50 text-blue-600 font-medium">
+            ${esc(admin.role)}
+          </span>
+        </td>
+        <td class="p-3 text-gray-500">${fmtDate(admin.created_at)}</td>
+      </tr>
+    `).join("");
+  }
+
+
+  // ---------- REPLY MODAL ----------
+  function openModal(id) {
+    const c = allComplaints.find(x => x.id === id);
+
+    if (!c) return;
+
+    currentComplaintId = id;
+
+    document.getElementById("modal-student").textContent = c.name + " (" + c.email + ")";
+    document.getElementById("modal-message").textContent = c.message;
+    document.getElementById("reply-text").value = c.reply || "";
+    document.getElementById("modal-error").classList.add("hidden");
+    document.getElementById("reply-modal").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    document.getElementById("reply-modal").classList.add("hidden");
+  }
+
+
+  async function sendReply() {
+    const reply = document.getElementById("reply-text").value.trim();
+    const error = document.getElementById("modal-error");
+
+    const res = await fetch(`/admin/api/complaints/${currentComplaintId}/reply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reply })
+    });
+
+    if (!res.ok) {
+      error.textContent = (await res.json()).error || "Something went wrong";
+      error.classList.remove("hidden");
+      return;
+    }
+
+    closeModal();
+    loadComplaints();
+  }
+
+
+  // ---------- START ----------
+  loadDepartments();
+  showSection("overview");
+
+
+// GENERATE ADMIN INVITATION CODE
+const generateInvitationBtn = document.getElementById(
+    "generate-invitation-btn"
+);
+
+if (generateInvitationBtn) {
+    generateInvitationBtn.addEventListener("click", async function () {
+
+        const resultBox = document.getElementById("invitation-result");
+        const codeDisplay = document.getElementById("invitation-code");
+        const expiryDisplay = document.getElementById("invitation-expiry");
+        const errorDisplay = document.getElementById("invitation-error");
+        const copySuccess = document.getElementById("invitation-copy-success");
+
+        // Reset messages
+        errorDisplay.classList.add("hidden");
+        copySuccess.classList.add("hidden");
+
+        // Loading state
+        generateInvitationBtn.disabled = true;
+        generateInvitationBtn.textContent = "Generating...";
+
+        try {
+            const response = await fetch("/admin/api/generate-invitation", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to generate invitation code.");
+            }
+
+            // Display generated code
+            codeDisplay.textContent = data.code;
+            expiryDisplay.textContent = `Expires in ${data.expires_in} minutes.`;
+
+            resultBox.classList.remove("hidden");
+
+        } catch (error) {
+            errorDisplay.textContent = error.message;
+            errorDisplay.classList.remove("hidden");
+
+        } finally {
+            generateInvitationBtn.disabled = false;
+            generateInvitationBtn.textContent = "Generate New Code";
+        }
+    });
+}
+
+
+// COPY INVITATION CODE
+const copyInvitationBtn = document.getElementById(
+    "copy-invitation-btn"
+);
+
+if (copyInvitationBtn) {
+    copyInvitationBtn.addEventListener("click", async function () {
+
+        const code = document.getElementById("invitation-code").textContent;
+        const copySuccess = document.getElementById("invitation-copy-success");
+        const errorDisplay = document.getElementById("invitation-error");
+
+        try {
+            await navigator.clipboard.writeText(code);
+
+            errorDisplay.classList.add("hidden");
+            copySuccess.classList.remove("hidden");
+
+        } catch (error) {
+            errorDisplay.textContent = "Unable to copy code. Please copy it manually.";
+            errorDisplay.classList.remove("hidden");
+        }
+    });
+}
+
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,77 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>You're Offline | MailSense</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="preconnect" href="https://api.fontshare.com">
+    <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,600,700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Satoshi', sans-serif;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-white flex items-center justify-center px-6">
+
+    <main class="w-full max-w-md text-center">
+
+        <div class="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-6">
+            <svg width="38" height="38" viewBox="0 0 24 24"
+                fill="none" stroke="#111827" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 9a16 16 0 0 1 22 0"/>
+                <path d="M5 13a10 10 0 0 1 14 0"/>
+                <path d="M9 17a4 4 0 0 1 6 0"/>
+                <path d="M12 21h.01"/>
+                <path d="M2 2l20 20"/>
+            </svg>
+        </div>
+
+        <h1 class="text-2xl font-bold text-gray-900 mb-3">
+            You're offline
+        </h1>
+
+        <p class="text-gray-500 text-sm leading-6 mb-7">
+            It looks like you've lost your internet connection.
+            Please connect to the internet to continue using MailSense.
+        </p>
+
+        <button onclick="checkConnection()"
+            class="bg-[#111827] hover:bg-slate-700 text-white text-sm font-medium px-6 py-3 rounded-lg transition">
+            Try Again
+        </button>
+
+        <p id="connection-status" class="text-xs text-gray-400 mt-4">
+            Waiting for your connection...
+        </p>
+
+        <p class="text-xs text-gray-400 mt-10">
+            MailSense-FOC
+        </p>
+
+    </main>
+
+    <script>
+        function checkConnection() {
+            if (navigator.onLine) {
+                window.location.href = "/";
+            } else {
+                document.getElementById("connection-status").textContent =
+                    "Still offline. Please check your internet connection.";
+            }
+        }
+
+        window.addEventListener("online", () => {
+            window.location.href = "/";
+        });
+    </script>
+
+</body>
+</html>
